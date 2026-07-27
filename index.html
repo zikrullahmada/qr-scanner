@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live QR Code Scanner</title>
+  
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background-color: #0f172a; color: #f8fafc; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+    .card { background: #1e293b; padding: 24px; border-radius: 16px; width: 100%; max-width: 420px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
+    h2 { margin-bottom: 16px; font-size: 1.25rem; }
+    
+    #reader {
+      width: 100%;
+      min-height: 280px;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 16px;
+      border: 2px solid #334155;
+    }
+    
+    #status {
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      word-break: break-all;
+    }
+    .info { background: #1e3a8a; color: #93c5fd; }
+    .success { background: #065f46; color: #a7f3d0; }
+    .error { background: #991b1b; color: #fca5a5; }
+  </style>
+
+  <!-- Library Live QR Scanner -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+
+  <div class="card">
+    <h2>Live QR Code Scanner</h2>
+    <div id="reader"></div>
+    <div id="status" class="info">Membuka kamera...</div>
+  </div>
+
+  <script>
+    // ⚠️ GANTI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby18K_1liu2PxJKxPVKw48nK1t98ht_F605m-K3KIot384szUZA9nmfVdD-TBxvtoTISQ/exec";
+
+    const html5QrCode = new Html5Qrcode("reader");
+    let isProcessing = false;
+
+    function showStatus(text, type) {
+      const el = document.getElementById('status');
+      el.className = type;
+      el.innerHTML = text;
+    }
+
+    function startScanner() {
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 15, qrbox: { width: 230, height: 230 }, aspectRatio: 1.0 },
+        onScanSuccess
+      ).catch(err => {
+        showStatus('Gagal membuka kamera. Pastikan izin kamera diaktifkan.', 'error');
+      });
+    }
+
+    async function onScanSuccess(decodedText) {
+      if (isProcessing) return;
+      isProcessing = true;
+
+      if (navigator.vibrate) navigator.vibrate(100);
+
+      // Jeda scanner sementara agar tidak spam request
+      await html5QrCode.pause(true);
+      showStatus('QR Terbaca: <strong>' + decodedText + '</strong><br>Mengirim data...', 'info');
+
+      try {
+        // Kirim data ke Apps Script via Fetch API
+        const response = await fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors', // Penting untuk bypass aturan CORS Google Apps Script
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ qrCode: decodedText })
+        });
+
+        showStatus('✅ Berhasil disimpan ke Google Sheets!', 'success');
+
+      } catch (err) {
+        showStatus('❌ Gagal mengirim data ke server.', 'error');
+      } finally {
+        // Lanjutkan scan lagi setelah 2.5 detik
+        setTimeout(() => {
+          html5QrCode.resume();
+          isProcessing = false;
+          showStatus('Arahkan kamera ke QR Code', 'info');
+        }, 2500);
+      }
+    }
+
+    window.onload = startScanner;
+  </script>
+</body>
+</html>
